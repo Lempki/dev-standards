@@ -1,0 +1,36 @@
+# Reusable workflow that deletes old versions of the repository's image from the GitHub Container Registry.
+# See the README for an example caller.
+
+name: GHCR cleanup
+
+on:
+  workflow_call:
+    inputs:
+      keep-tagged:
+        description: How many of the newest tagged images to keep.
+        type: number
+        default: 10
+      dry-run:
+        description: Whether to only log what would be deleted.
+        type: boolean
+        default: false
+
+permissions:
+  packages: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Every release pushes an image index for each platform, with untagged platform images and attestations under it.
+      # A plain delete of untagged versions would break the tagged images, so this action deletes only what no kept image refers to.
+      - uses: dataaxiom/ghcr-cleanup-action@v1
+        with:
+          keep-n-tagged: ${{ inputs.keep-tagged }}
+          # The image that runs now always stays, and keep-tagged keeps the older ones that a failed update rolls back to.
+          exclude-tags: latest
+          delete-untagged: true
+          delete-ghost-images: true
+          delete-partial-images: true
+          dry-run: ${{ inputs.dry-run }}
