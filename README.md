@@ -154,7 +154,7 @@ Add this to a repository's `.pre-commit-config.yaml`:
 
 ```yaml
 - repo: https://github.com/Lempki/dev-standards
-  rev: v0.8.2
+  rev: v0.9.0
   hooks:
     - id: sync-files
     - id: check-prose
