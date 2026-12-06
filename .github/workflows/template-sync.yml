@@ -1,0 +1,80 @@
+# Reusable workflow that opens a pull request when a derived repository's core files differ from its template.
+# See the README for an example caller.
+
+name: Template sync
+
+on:
+  workflow_call:
+    inputs:
+      template:
+        description: The template repository, such as owner/discord-bot-template.
+        type: string
+        required: true
+
+permissions:
+  contents: write
+  pull-requests: write
+  # The pull request's CI is started by hand, because a push with GITHUB_TOKEN starts no pull_request run without approval.
+  actions: write
+
+jobs:
+  sync:
+    # The template carries the caller as a core file too, but it has no template of its own.
+    if: ${{ github.repository != inputs.template }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TEMPLATE: ${{ inputs.template }}
+      BRANCH: template-sync
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+      - name: Apply the template's core files
+        run: |
+          git clone --quiet --depth 1 "https://github.com/$TEMPLATE.git" "$RUNNER_TEMP/template"
+          # The same dev-standards version as the repository's hooks, so the check agrees with a local run.
+          rev=$(grep -A1 "/dev-standards$" .pre-commit-config.yaml | sed -n 's/^ *rev: *//p')
+          uvx --from "git+https://github.com/${{ github.repository_owner }}/dev-standards@$rev" \
+            dev-standards template-check --template "$RUNNER_TEMP/template" --apply
+      - name: Open or update the pull request
+        run: |
+          # GITHUB_TOKEN may not push changes to workflow files, so those stay for a local sync.
+          workflows=$(git status --porcelain -- .github/workflows | cut -c4-)
+          if [ -n "$workflows" ]; then
+            git checkout -- .github/workflows
+            git clean -fdq -- .github/workflows
+          fi
+          if [ -z "$(git status --porcelain)" ] && [ -z "$workflows" ]; then
+            echo "The core files match $TEMPLATE."
+            exit 0
+          fi
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "::warning::Only workflow files differ from $TEMPLATE, which a local template-check --apply must sync: $workflows"
+            exit 0
+          fi
+
+          template_commit=$(git -C "$RUNNER_TEMP/template" rev-parse --short HEAD)
+          body="Carries over the core files of $TEMPLATE at $template_commit with \`dev-standards template-check --apply\`."
+          if [ -n "$workflows" ]; then
+            body+=$'\n\n'"These workflow files differ too, but GITHUB_TOKEN may not change them, so sync them locally with \`template-check --apply\`:"
+            body+=$'\n'"$(printf '* `%s`\n' $workflows)"
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --quiet -c "$BRANCH"
+          git add -A
+          git commit --quiet -m "chore(template): sync the core files with ${TEMPLATE#*/}" -m "This carries over ${TEMPLATE#*/} at $template_commit."
+          # The branch always holds one fresh sync, so a newer template change replaces an older one.
+          git push --quiet --force origin "$BRANCH"
+
+          if [ -z "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[].number')" ]; then
+            if ! gh pr create --head "$BRANCH" --title "chore(template): sync the core files with ${TEMPLATE#*/}" --body "$body"; then
+              echo "::error::The pull request could not be opened. Turn on Settings → Actions → General → Allow GitHub Actions to create and approve pull requests."
+              exit 1
+            fi
+          else
+            gh pr edit "$BRANCH" --body "$body"
+          fi
+          gh workflow run ci.yml --ref "$BRANCH"

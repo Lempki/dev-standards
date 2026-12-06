@@ -221,6 +221,36 @@ Pass `--apply` to overwrite drifted files with the template copy, then review th
 Each written file gets the line ending that the canonical `.gitattributes` block gives it, so a `.bat` file keeps CRLF.
 The command exits with 1 while any file has drifted, so it also works as a CI gate.
 
+### Syncing automatically
+
+A derived repository's `.github/workflows/template-sync.yml` runs the same check every week and opens a pull request with the template's copies:
+
+```yaml
+name: Template sync
+
+on:
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+
+jobs:
+  sync:
+    uses: Lempki/dev-standards/.github/workflows/template-sync.yml@v0.8.2
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    with:
+      template: Lempki/discord-bot-template
+```
+
+* It compares with the template's default branch, using the dev-standards version that the repository's hooks pin.
+* The pull request comes from the branch `template-sync`, which each run replaces with a fresh sync. Commit a fix on top only right before merging.
+* It starts the pull request's CI with `workflow_dispatch`, because a push with `GITHUB_TOKEN` starts no `pull_request` run without approval.
+* `GITHUB_TOKEN` may not change workflow files, so the pull request leaves them out and lists them for a local `template-check --apply`.
+* The repository needs **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests** turned on.
+* The caller can be a core file of the template, because the job skips itself in the template repository.
+
 ## Using the reusable workflow
 
 A repository's `.github/workflows/ci.yml` only needs to call the shared workflow.
