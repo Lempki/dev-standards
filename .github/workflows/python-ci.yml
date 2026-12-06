@@ -74,7 +74,8 @@ jobs:
   # A private repository shares its dependencies with a public template, which warns as early.
   test-forward:
     if: ${{ inputs.forward-python-version != '' && !github.event.repository.private }}
-    name: test (Python ${{ inputs.forward-python-version }})
+    # GitHub leaves an expression in the name of a skipped job unevaluated, so the name is plain text.
+    name: test (newer Python)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     continue-on-error: true
