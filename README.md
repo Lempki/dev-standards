@@ -308,6 +308,42 @@ The image takes the visibility of its repository.
 So any machine can pull the image of a public repository without signing in.
 A machine that pulls the image of a private repository signs in with `docker login ghcr.io` and a classic personal access token with the `read:packages` scope.
 
+### Deleting old images
+
+Every release adds an image for each platform, and the registry keeps all of them, which counts against a private repository's storage.
+A repository's `.github/workflows/cleanup.yml` deletes the old ones once a month:
+
+```yaml
+name: Cleanup
+
+on:
+  schedule:
+    - cron: "17 3 1 * *"
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Only log what would be deleted.
+        type: boolean
+        default: true
+
+jobs:
+  images:
+    uses: Lempki/dev-standards/.github/workflows/ghcr-cleanup.yml@v0.8.2
+    permissions:
+      packages: write
+    with:
+      dry-run: ${{ inputs.dry-run == true }}
+```
+
+| Input | Default | Effect |
+|---|---|---|
+| `keep-tagged` | `10` | How many of the newest tagged images stay. `latest` always stays. |
+| `dry-run` | `false` | Only logs what would be deleted. A run started by hand defaults to it. |
+
+It uses [ghcr-cleanup-action](https://github.com/dataaxiom/ghcr-cleanup-action), which deletes an untagged platform image or attestation only when no kept image refers to it.
+The repository needs the Admin role on its package.
+When a run fails for lack of permission, give it that role under the package's **Package settings → Manage Actions access**.
+
 ## Releasing a new version
 
 1. Change the rules, canonical files, or workflow here, with tests.
