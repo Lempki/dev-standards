@@ -16,13 +16,16 @@ permissions:
   pull-requests: write
   # The pull request's CI is started by hand, because a push with GITHUB_TOKEN starts no pull_request run without approval.
   actions: write
+  # A run started by hand does not show on the pull request, so its result is posted there as a commit status.
+  statuses: write
 
 jobs:
   sync:
     # The template carries the caller as a core file too, but it has no template of its own.
     if: ${{ github.repository != inputs.template }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # The job waits for the pull request's CI, whose Docker build alone may take 20 minutes.
+    timeout-minutes: 40
     env:
       TEMPLATE: ${{ inputs.template }}
       BRANCH: template-sync
@@ -38,6 +41,7 @@ jobs:
           uvx --from "git+https://github.com/${{ github.repository_owner }}/dev-standards@$rev" \
             dev-standards template-check --template "$RUNNER_TEMP/template" --apply
       - name: Open or update the pull request
+        id: pull-request
         run: |
           # GITHUB_TOKEN may not push changes to workflow files, so those stay for a local sync.
           workflows=$(git status --porcelain -- .github/workflows | cut -c4-)
@@ -77,4 +81,35 @@ jobs:
           else
             gh pr edit "$BRANCH" --body "$body"
           fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Run CI and report it on the pull request
+        if: ${{ steps.pull-request.outputs.sha != '' }}
+        env:
+          SHA: ${{ steps.pull-request.outputs.sha }}
+        run: |
+          report() {
+            gh api --silent "repos/$GITHUB_REPOSITORY/statuses/$SHA" \
+              -f state="$1" -f context="CI (template-sync)" -f description="$2" -f target_url="$3"
+          }
           gh workflow run ci.yml --ref "$BRANCH"
+          # GitHub lists a dispatched run only after a few seconds, so the lookup tries for up to a minute.
+          run_id=""
+          for _ in $(seq 12); do
+            sleep 5
+            run_id=$(gh run list --workflow ci.yml --branch "$BRANCH" --event workflow_dispatch --commit "$SHA" \
+              --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+            [ -n "$run_id" ] && break
+          done
+          if [ -z "$run_id" ]; then
+            echo "::error::The CI run for $SHA did not start."
+            report error "The CI run did not start." "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            exit 1
+          fi
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run_id"
+          report pending "CI is running." "$run_url"
+          if gh run watch "$run_id" --exit-status --interval 30 > /dev/null; then
+            report success "CI passed." "$run_url"
+          else
+            report failure "CI failed." "$run_url"
+            exit 1
+          fi

@@ -240,13 +240,14 @@ jobs:
       contents: write
       pull-requests: write
       actions: write
+      statuses: write
     with:
       template: Lempki/discord-bot-template
 ```
 
 * It compares with the template's default branch, using the dev-standards version that the repository's hooks pin.
 * The pull request comes from the branch `template-sync`, which each run replaces with a fresh sync. Commit a fix on top only right before merging.
-* It starts the pull request's CI with `workflow_dispatch`, because a push with `GITHUB_TOKEN` starts no `pull_request` run without approval.
+* It starts the pull request's CI with `workflow_dispatch`, because a push with `GITHUB_TOKEN` starts no `pull_request` run without approval. It waits for that run and posts its result on the pull request as the status `CI (template-sync)`.
 * `GITHUB_TOKEN` may not change workflow files, so the pull request leaves them out and lists them for a local `template-check --apply`.
 * The repository needs **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests** turned on.
 * The caller can be a core file of the template, because the job skips itself in the template repository.
