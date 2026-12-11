@@ -32,7 +32,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
       - name: Apply the template's core files
         run: |
           git clone --quiet --depth 1 "https://github.com/$TEMPLATE.git" "$RUNNER_TEMP/template"
