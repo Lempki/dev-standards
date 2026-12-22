@@ -82,7 +82,7 @@ The Python conventions below translate them into Python specifics.
 
 These rules apply to comments, docstrings, Markdown, commit message bodies, and user-facing text.
 
-* Write full, short sentences that end with a period.
+* Write full, short sentences that end with a period, or with a question mark, exclamation mark, or colon where one fits.
 * Break a line only after a period. Never wrap one sentence across two lines.
 * Do not use semicolons in prose. Split the thought into two sentences instead.
 * Use em dashes sparingly. Code comments and docstrings allow none, and a Markdown paragraph allows one.
